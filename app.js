@@ -43,7 +43,13 @@
     currentAlarms: [],
     alarmLog: [],
     activeSimulation: 'normal',
-    lastTelemetryTs: 0
+    lastTelemetryTs: 0,
+    lastValidAnalog: {
+      temp: null,
+      press: null,
+      fuelMm: null,
+      fuelVol: null
+    }
   };
 
   // Helper akses penyimpanan lokal browser (localStorage)
@@ -58,6 +64,18 @@
   function formatNum(val, dec) {
     if (val === null || val === undefined || isNaN(Number(val))) return '--';
     return Number(val).toFixed(dec);
+  }
+
+  // Helper format durasi uptime (detik -> 'Xj Ym Zd') dengan fallback '--'
+  function formatUptime(seconds) {
+    if (seconds === null || seconds === undefined || isNaN(Number(seconds)) || Number(seconds) < 0) return '--';
+    const total = Math.floor(Number(seconds));
+    const hrs = Math.floor(total / 3600);
+    const mins = Math.floor((total % 3600) / 60);
+    const secs = total % 60;
+    if (hrs > 0) return `${hrs}j ${mins}m ${secs}d`;
+    if (mins > 0) return `${mins}m ${secs}d`;
+    return `${secs}d`;
   }
 
   // ===========================================================================
@@ -94,10 +112,16 @@
     valFreqHz: document.getElementById('valFreqHz'),
     valEngineTemp: document.getElementById('valEngineTemp'),
     pillTempStatus: document.getElementById('pillTempStatus'),
+    cardTemp: document.getElementById('cardTemp'),
+    noteTempFault: document.getElementById('noteTempFault'),
     valOilPressure: document.getElementById('valOilPressure'),
     pillPressStatus: document.getElementById('pillPressStatus'),
+    cardOil: document.getElementById('cardOil'),
+    notePressFault: document.getElementById('notePressFault'),
     valFuelLevelMm: document.getElementById('valFuelLevelMm'),
     pillFuelStatus: document.getElementById('pillFuelStatus'),
+    cardFuel: document.getElementById('cardFuel'),
+    noteFuelFault: document.getElementById('noteFuelFault'),
     valLoadPct: document.getElementById('valLoadPct'),
     barLoadPct: document.getElementById('barLoadPct'),
     pillLoadStatus: document.getElementById('pillLoadStatus'),
@@ -136,7 +160,11 @@
     badgeMaintStatus: document.getElementById('badgeMaintStatus'),
     textMaintRemaining: document.getElementById('textMaintRemaining'),
     barMaintProgress: document.getElementById('barMaintProgress'),
-    valFuelEst: document.getElementById('valFuelEst')
+    valFuelEst: document.getElementById('valFuelEst'),
+    valFwVer: document.getElementById('valFwVer'),
+    valUptime: document.getElementById('valUptime'),
+    valBufCount: document.getElementById('valBufCount'),
+    valResetReason: document.getElementById('valResetReason')
   };
 
   // ===========================================================================
@@ -330,7 +358,8 @@
       'run_hours', 'hourMeter', 'runHours',
       'maint_due_h', 'maintenance_status', 'maintenanceStatus', 'maint_status', 'maintStatus', 'maintenanceDueHours', 'maintDue',
       'fuel_est_l', 'sim_fuel_est_l', 'fuelEstimate',
-      'alarm_level', 'alarm_msg'
+      'alarm_level', 'alarm_msg',
+      'fw_ver', 'fw_version', 'uptime_s', 'buf_count', 'reset_reason'
     ].join(',');
 
     const url = getMastifyApiEndpoint(`/plugins/telemetry/DEVICE/${state.config.deviceId}/values/timeseries?keys=${keys}`);
@@ -520,7 +549,13 @@
       ai1_st: getLatestVal('ai1_st') || null,
       ai2_st: getLatestVal('ai2_st') || null,
       ai3_st: getLatestVal('ai3_st') || null,
-      sensor_fault: (getLatestVal('sensor_fault') === true || getLatestVal('sensor_fault') === 'true')
+      sensor_fault: (getLatestVal('sensor_fault') === true || getLatestVal('sensor_fault') === 'true'),
+
+      // D. Diagnostik Firmware ESP32-S3 & OTA
+      fw_ver: getLatestVal('fw_ver', 'fw_version') || null,
+      uptime_s: safeNum(getLatestVal('uptime_s')),
+      buf_count: safeNum(getLatestVal('buf_count')),
+      reset_reason: getLatestVal('reset_reason') || null
     };
   }
 
@@ -585,17 +620,38 @@
     }
 
     // update 4 kartu telemetri utama (suhu, oli, level solar, beban)
+    const isTempFault = isNamurFault(data.ai2_st);
+    const isPressFault = isNamurFault(data.ai1_st);
+    const isFuelFault = isNamurFault(data.ai3_st);
+
+    if (!isTempFault && data.engine_temp_c !== null && data.engine_temp_c !== undefined && !isNaN(Number(data.engine_temp_c))) {
+      state.lastValidAnalog.temp = Number(data.engine_temp_c);
+    }
+    if (!isPressFault && data.oil_press_bar !== null && data.oil_press_bar !== undefined && !isNaN(Number(data.oil_press_bar))) {
+      state.lastValidAnalog.press = Number(data.oil_press_bar);
+    }
+    if (!isFuelFault && data.fuel_level_mm !== null && data.fuel_level_mm !== undefined && !isNaN(Number(data.fuel_level_mm))) {
+      state.lastValidAnalog.fuelMm = Number(data.fuel_level_mm);
+    }
+    if (!isFuelFault && data.fuel_vol_l !== null && data.fuel_vol_l !== undefined && !isNaN(Number(data.fuel_vol_l))) {
+      state.lastValidAnalog.fuelVol = Number(data.fuel_vol_l);
+    }
+
+    const displayTemp = isTempFault ? (data.engine_temp_c ?? state.lastValidAnalog.temp) : data.engine_temp_c;
+    const displayPress = isPressFault ? (data.oil_press_bar ?? state.lastValidAnalog.press) : data.oil_press_bar;
+    const displayFuelMm = isFuelFault ? (data.fuel_level_mm ?? state.lastValidAnalog.fuelMm) : data.fuel_level_mm;
+
     if (DOM.valEngineTemp) {
-      DOM.valEngineTemp.textContent = formatNum(data.engine_temp_c, 1);
+      DOM.valEngineTemp.textContent = formatNum(displayTemp, 1);
     }
 
     if (DOM.valOilPressure) {
-      DOM.valOilPressure.textContent = formatNum(data.oil_press_bar, 2);
+      DOM.valOilPressure.textContent = formatNum(displayPress, 2);
     }
 
     if (DOM.valFuelLevelMm) {
-      DOM.valFuelLevelMm.textContent = (data.fuel_level_mm !== null && data.fuel_level_mm !== undefined && !isNaN(Number(data.fuel_level_mm)))
-        ? Math.round(Number(data.fuel_level_mm)) : '--';
+      DOM.valFuelLevelMm.textContent = (displayFuelMm !== null && displayFuelMm !== undefined && !isNaN(Number(displayFuelMm)))
+        ? Math.round(Number(displayFuelMm)) : '--';
     }
 
     const hasLoad = (data.load_pct !== null && data.load_pct !== undefined && !isNaN(Number(data.load_pct)));
@@ -665,30 +721,42 @@
     }
 
     // Estimasi volume solar
+    const displayFuelVol = isFuelFault ? (data.fuel_vol_l ?? state.lastValidAnalog.fuelVol) : data.fuel_vol_l;
     if (DOM.valFuelVolL) {
-      const fvStr = formatNum(data.fuel_vol_l, 1);
+      const fvStr = formatNum(displayFuelVol, 1);
       DOM.valFuelVolL.textContent = (fvStr !== '--') ? '(' + fvStr + ' L)' : '';
     }
 
     // Evaluasi kondisi loop sensor standar NAMUR NE43
-    renderNamurSensorStatus(DOM.pillPressStatus, data.press_status, data.ai1_st, data.oil_press_bar);
-    renderNamurSensorStatus(DOM.pillTempStatus, data.temp_status, data.ai2_st, data.engine_temp_c);
-    renderNamurSensorStatus(DOM.pillFuelStatus, data.fuel_status, data.ai3_st, data.fuel_level_mm);
+    renderNamurSensorStatus(DOM.pillPressStatus, data.press_status, data.ai1_st, displayPress, DOM.cardOil, DOM.notePressFault);
+    renderNamurSensorStatus(DOM.pillTempStatus, data.temp_status, data.ai2_st, displayTemp, DOM.cardTemp, DOM.noteTempFault);
+    renderNamurSensorStatus(DOM.pillFuelStatus, data.fuel_status, data.ai3_st, displayFuelMm, DOM.cardFuel, DOM.noteFuelFault);
+  }
+
+  function isNamurFault(namurStatus) {
+    const ns = String(namurStatus || '').toUpperCase().trim();
+    return ns === 'FAULT_LOW' || ns === 'FAULT_HIGH';
   }
 
   // Render status pill dengan override NAMUR NE43 jika sensor fault
-  function renderNamurSensorStatus(pillEl, thresholdStatus, namurStatus, val) {
+  function renderNamurSensorStatus(pillEl, thresholdStatus, namurStatus, val, cardEl, noteEl) {
     if (!pillEl) return;
     const ns = String(namurStatus || '').toUpperCase().trim();
     if (ns === 'FAULT_LOW' || ns === 'FAULT_HIGH') {
       pillEl.textContent = ns.replace('_', ' ');
       pillEl.className = 'status-pill-small tier-sensor-fault';
-    } else if (val === null || val === undefined) {
-      updateStatusPill(pillEl, '--');
-    } else if (thresholdStatus) {
-      updateStatusPill(pillEl, thresholdStatus);
+      if (cardEl) cardEl.classList.add('is-sensor-fault');
+      if (noteEl) noteEl.classList.remove('hidden');
     } else {
-      updateStatusPill(pillEl, 'NORMAL');
+      if (cardEl) cardEl.classList.remove('is-sensor-fault');
+      if (noteEl) noteEl.classList.add('hidden');
+      if (val === null || val === undefined) {
+        updateStatusPill(pillEl, '--');
+      } else if (thresholdStatus) {
+        updateStatusPill(pillEl, thresholdStatus);
+      } else {
+        updateStatusPill(pillEl, 'NORMAL');
+      }
     }
   }
 
@@ -1223,6 +1291,23 @@
 
     if (DOM.valFuelEst) {
       DOM.valFuelEst.textContent = formatNum(data.fuel_est_l, 1);
+    }
+
+    // Diagnostik Firmware ESP32-S3 & OTA
+    if (DOM.valFwVer) {
+      const fw = (data.fw_ver !== null && data.fw_ver !== undefined) ? String(data.fw_ver).trim() : '';
+      DOM.valFwVer.textContent = fw || '--';
+    }
+    if (DOM.valUptime) {
+      DOM.valUptime.textContent = formatUptime(data.uptime_s);
+    }
+    if (DOM.valBufCount) {
+      const hasBuf = (data.buf_count !== null && data.buf_count !== undefined && !isNaN(Number(data.buf_count)));
+      DOM.valBufCount.textContent = hasBuf ? String(Math.max(0, Math.floor(Number(data.buf_count)))) : '0';
+    }
+    if (DOM.valResetReason) {
+      const rr = (data.reset_reason !== null && data.reset_reason !== undefined) ? String(data.reset_reason).trim() : '';
+      DOM.valResetReason.textContent = rr || '--';
     }
   }
 

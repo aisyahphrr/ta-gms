@@ -271,8 +271,15 @@ body {
 }
 
 @keyframes pulse-amber {
-  0%, 100% { opacity: 1; }
-  50%       { opacity: 0.45; }
+
+  0%,
+  100% {
+    opacity: 1;
+  }
+
+  50% {
+    opacity: 0.45;
+  }
 }
 
 .rocker-led.error {
@@ -1213,6 +1220,27 @@ body {
   border: 1px solid #ddd6fe;
 }
 
+/* Penanganan Visual Kartu Sensor saat NAMUR NE43 Fault (FAULT_LOW / FAULT_HIGH) */
+.telemetry-card.is-sensor-fault {
+  border-color: #ddd6fe;
+  background: #faf8ff;
+}
+
+.telemetry-card.is-sensor-fault .metric-value,
+.telemetry-card.is-sensor-fault .metric-unit,
+.telemetry-card.is-sensor-fault .metric-vol-tag {
+  opacity: 0.45;
+  color: #94a3b8;
+}
+
+.sensor-fault-note {
+  font-size: 0.62rem;
+  font-weight: 600;
+  color: #7c3aed;
+  line-height: 1.25;
+  margin: 1px 0 2px;
+}
+
 .tier-nodata {
   background: rgba(148, 163, 184, 0.12);
   color: #94a3b8;
@@ -1267,6 +1295,7 @@ body {
   display: flex;
   flex-direction: column;
   flex: 1;
+  min-height: 0;
   gap: 10px;
   justify-content: space-between;
 }
@@ -1274,7 +1303,7 @@ body {
 /* Responsive Table */
 .table-responsive {
   width: 100%;
-  flex: 1;
+  flex: 1 1 0;
   min-height: 220px;
   max-height: 380px;
   overflow-y: auto;
@@ -1282,6 +1311,13 @@ body {
   border: 1px solid #bfdbfe;
   border-radius: var(--radius-md);
   background: #ffffff;
+}
+
+@media (min-width: 961px) {
+  .table-responsive {
+    height: 0;
+    max-height: none;
+  }
 }
 
 .alarm-table thead th {
@@ -1630,6 +1666,55 @@ body {
   padding: 18px 20px;
   min-height: auto;
   gap: 10px;
+}
+
+.maint-card.diag-card {
+  grid-column: 1 / -1;
+  padding: 10px 14px;
+  min-height: auto;
+  gap: 6px;
+}
+
+.diag-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 6px 12px;
+}
+
+.diag-item {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 5px 10px;
+  background: #ffffff;
+  border: 1px solid var(--border-subtle);
+  border-radius: 6px;
+  min-width: 0;
+}
+
+.diag-label {
+  font-size: 0.62rem;
+  font-weight: 700;
+  letter-spacing: 0.03em;
+  color: var(--text-muted);
+  white-space: nowrap;
+}
+
+.diag-val {
+  font-size: 0.74rem;
+  font-weight: 700;
+  color: var(--text-main);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  text-align: right;
+}
+
+@media (max-width: 560px) {
+  .diag-grid {
+    grid-template-columns: 1fr;
+  }
 }
 
 .maint-card:hover {

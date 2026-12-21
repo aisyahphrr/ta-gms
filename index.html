@@ -22,7 +22,7 @@
   <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
 
   <!-- Style Utama -->
-  <link rel="stylesheet" href="style.css?v=36">
+  <link rel="stylesheet" href="style.css?v=39">
 </head>
 
 <body>
@@ -143,7 +143,7 @@
         <!-- 4 Telemetry Cards Utama -->
         <div class="telemetry-cards-row">
           <!-- Card 1: Suhu Coolant (AI2 • PT100) -->
-          <div class="telemetry-card">
+          <div class="telemetry-card" id="cardTemp">
             <div class="card-top">
               <span class="metric-title">SUHU COOLANT</span>
             </div>
@@ -151,6 +151,7 @@
               <span class="metric-value font-mono" id="valEngineTemp">--.-</span>
               <span class="metric-unit">°C</span>
             </div>
+            <div class="sensor-fault-note hidden" id="noteTempFault">Nilai terakhir (tidak aktual)</div>
             <div class="card-status-row">
               <span class="status-pill-small tier-nodata" id="pillTempStatus">--</span>
               <span class="sensor-channel">AI2 • PT100</span>
@@ -158,7 +159,7 @@
           </div>
 
           <!-- Card 2: Tekanan Oli (AI1 • 4-20mA) -->
-          <div class="telemetry-card">
+          <div class="telemetry-card" id="cardOil">
             <div class="card-top">
               <span class="metric-title">TEKANAN OLI</span>
             </div>
@@ -166,6 +167,7 @@
               <span class="metric-value font-mono" id="valOilPressure">--.-</span>
               <span class="metric-unit">bar</span>
             </div>
+            <div class="sensor-fault-note hidden" id="notePressFault">Nilai terakhir (tidak aktual)</div>
             <div class="card-status-row">
               <span class="status-pill-small tier-nodata" id="pillPressStatus">--</span>
               <span class="sensor-channel">AI1 • 4-20mA</span>
@@ -173,7 +175,7 @@
           </div>
 
           <!-- Card 3: Level Solar Tangki (AI3 • Ref Level Solar) -->
-          <div class="telemetry-card">
+          <div class="telemetry-card" id="cardFuel">
             <div class="card-top">
               <span class="metric-title">LEVEL SOLAR</span>
             </div>
@@ -182,6 +184,7 @@
               <span class="metric-unit">mm</span>
               <span class="metric-vol-tag font-mono" id="valFuelVolL"></span>
             </div>
+            <div class="sensor-fault-note hidden" id="noteFuelFault">Nilai terakhir (tidak aktual)</div>
             <div class="card-status-row">
               <span class="status-pill-small tier-nodata" id="pillFuelStatus">--</span>
               <span class="sensor-channel">AI3 • Level Solar</span>
@@ -472,6 +475,31 @@
               </div>
             </div>
           </div>
+
+          <!-- Diagnostik Firmware ESP32-S3 Card -->
+          <div class="maint-card diag-card">
+            <div class="maint-card-header">
+              <span class="maint-card-title">DIAGNOSTIK PERANGKAT (ESP32-S3 &amp; OTA)</span>
+            </div>
+            <div class="diag-grid">
+              <div class="diag-item">
+                <span class="diag-label">VERSI FIRMWARE</span>
+                <span class="diag-val font-mono" id="valFwVer">--</span>
+              </div>
+              <div class="diag-item">
+                <span class="diag-label">UPTIME PERANGKAT</span>
+                <span class="diag-val font-mono" id="valUptime">--</span>
+              </div>
+              <div class="diag-item">
+                <span class="diag-label">OFFLINE BUFFER</span>
+                <span class="diag-val font-mono" id="valBufCount">0</span>
+              </div>
+              <div class="diag-item">
+                <span class="diag-label">RESET REASON</span>
+                <span class="diag-val font-mono" id="valResetReason">--</span>
+              </div>
+            </div>
+          </div>
         </div>
       </div>
     </section>
@@ -501,7 +529,7 @@
   <!-- Dataset Laboratorium / Offline Data Lab -->
   <script src="dataLab.js"></script>
   <!-- Core Script Dashboard GMS -->
-  <script src="app.js"></script>
+  <script src="app.js?v=48"></script>
 </body>
 
 </html>
