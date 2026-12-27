@@ -868,12 +868,15 @@ body {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 8px;
+  gap: 8px 12px;
+  flex-wrap: wrap;
 }
 
 .voltage-title-block {
   display: flex;
   flex-direction: column;
+  min-width: 210px;
+  flex: 1 1 210px;
 }
 
 .voltage-title {
@@ -890,8 +893,12 @@ body {
 
 .voltage-badge-group {
   display: flex;
+  flex-direction: row;
+  flex-wrap: wrap;
   align-items: center;
-  gap: 10px;
+  justify-content: flex-end;
+  gap: 6px 10px;
+  flex: 1 1 auto;
 }
 
 .voltage-badge {
@@ -2064,6 +2071,49 @@ body {
 }
 
 /* === RESPONSIVE === */
+.brand-logo-img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  border-radius: inherit;
+  display: block;
+}
+
+/* === FLOATING INFO TOOLTIP (PRESENTATION MODE) === */
+.has-gms-tooltip {
+  cursor: help;
+}
+
+.gms-info-tooltip {
+  position: fixed;
+  z-index: 9999;
+  max-width: 320px;
+  padding: 10px 12px;
+  border-radius: 8px;
+  background: #0f172a;
+  color: #f8fafc;
+  border: 1px solid #334155;
+  box-shadow: 0 10px 25px -5px rgba(15, 23, 42, 0.35);
+  pointer-events: none;
+  font-family: var(--font-ui);
+  transition: opacity 0.12s ease;
+}
+
+.gms-tooltip-title {
+  font-size: 0.72rem;
+  font-weight: 700;
+  color: #93c5fd;
+  margin-bottom: 4px;
+  letter-spacing: 0.02em;
+}
+
+.gms-tooltip-body {
+  font-size: 0.68rem;
+  line-height: 1.45;
+  color: #e2e8f0;
+  white-space: pre-line;
+}
+
 @media (max-width: 960px) {
   .dashboard-grid {
     grid-template-columns: 1fr;

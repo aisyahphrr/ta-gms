@@ -44,6 +44,8 @@
     alarmLog: [],
     activeSimulation: 'normal',
     lastTelemetryTs: 0,
+    sharedAttributes: {},
+    lastAttrFetchTs: 0,
     lastValidAnalog: {
       temp: null,
       press: null,
@@ -967,13 +969,44 @@
     }
   }
 
+  // Mengambil Shared Attributes dari Mastify (threshold dinamis & konfigurasi device)
+  async function fetchMastifySharedAttributes() {
+    const now = Date.now();
+    if (now - state.lastAttrFetchTs < 15000 && Object.keys(state.sharedAttributes).length > 0) {
+      return state.sharedAttributes;
+    }
+    try {
+      const url = getMastifyApiEndpoint(`/plugins/telemetry/DEVICE/${state.config.deviceId}/values/attributes/SHARED_SCOPE`);
+      const res = await apiClient.get(url);
+      const list = Array.isArray(res.data) ? res.data : [];
+      const attrs = {};
+      list.forEach(item => {
+        if (item && item.key !== undefined) {
+          attrs[item.key] = item.value;
+        }
+      });
+      if (Object.keys(attrs).length > 0) {
+        state.sharedAttributes = attrs;
+        state.lastAttrFetchTs = now;
+        if (typeof window !== 'undefined') {
+          window.GMS_SHARED_ATTRIBUTES = attrs;
+        }
+      }
+      return state.sharedAttributes;
+    } catch (_) {
+      return state.sharedAttributes;
+    }
+  }
+
   // normalisasi jenis alarm ke kode teknis acuan
   // lookup terpadu: normalisasi kode rule + pesan default fallback jika Mastify tidak kirim field message
   const ALARM_RULE_MAP = {
     // --- STANDAR ALARM KEYS (Eksak sesuai Device Profile Mastify) ---
     OIL_PRESSURE: { code: 'OIL_PRESSURE', msg: 'Tekanan oli pelumas di luar rentang batas aman operasional.' },
     ENGINE_TEMP: { code: 'ENGINE_TEMP', msg: 'Suhu pendingin engine terdeteksi melebihi ambang batas aman.' },
-    VOLTAGE_FAULT: { code: 'VOLTAGE_FAULT', msg: 'Tegangan alternator 3-fasa menyimpang dari regulasi normal.' },
+    VOLTAGE_FAULT: { code: 'VOLTAGE_FAULT', msg: 'Tegangan alternator fasa L1 menyimpang dari regulasi normal.' },
+    VOLTAGE_FAULT_L2: { code: 'VOLTAGE_FAULT_L2', msg: 'Tegangan alternator fasa L2 menyimpang dari regulasi normal.' },
+    VOLTAGE_FAULT_L3: { code: 'VOLTAGE_FAULT_L3', msg: 'Tegangan alternator fasa L3 menyimpang dari regulasi normal.' },
     FREQ_FAULT: { code: 'FREQ_FAULT', msg: 'Frekuensi output generator menyimpang di luar batas nominal 50.0 Hz.' },
     LOAD_FAULT: { code: 'LOAD_FAULT', msg: 'Beban genset melebihi kapasitas daya nominal (overload).' },
     CURRENT_IMBALANCE: { code: 'CURRENT_IMBALANCE', msg: 'Ketidakseimbangan arus 3-fasa NEMA melebihi ambang batas aman.' },
@@ -998,6 +1031,8 @@
     LOAD: { code: 'LOAD_FAULT', msg: 'Beban genset melebihi kapasitas daya nominal (overload).' },
     OVERLOAD: { code: 'LOAD_FAULT', msg: 'Beban genset melebihi kapasitas daya nominal (overload).' },
     IMBAL: { code: 'CURRENT_IMBALANCE', msg: 'Ketidakseimbangan arus 3-fasa NEMA melebihi ambang batas aman.' },
+    UNBAL: { code: 'CURRENT_IMBALANCE', msg: 'Ketidakseimbangan arus 3-fasa NEMA melebihi ambang batas aman.' },
+    ARUS: { code: 'CURRENT_IMBALANCE', msg: 'Ketidakseimbangan arus 3-fasa NEMA melebihi ambang batas aman.' },
     CURREN: { code: 'CURRENT_IMBALANCE', msg: 'Ketidakseimbangan arus 3-fasa NEMA melebihi ambang batas aman.' },
     ENGINE: { code: 'ENGINE_FAULT', msg: 'Anomali proteksi engine terdeteksi oleh rule chain.' },
     TRIP: { code: 'ENGINE_FAULT', msg: 'Anomali proteksi engine terdeteksi oleh rule chain.' },
@@ -1087,16 +1122,18 @@
     const activeList = currentActiveAlarms || [];
     const timeStr = new Date().toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit', second: '2-digit' });
 
-    // Peta active rules saat ini
+    // Peta active rules saat ini (mendukung banyak alarm per ruleType jika punya ID server berbeda, misal L1/L2/L3)
+    const activeIdSet = new Set();
     const activeRuleMap = new Map();
     activeList.forEach(a => {
+      if (a.id) activeIdSet.add(a.id);
       activeRuleMap.set(a.ruleType, a);
     });
 
     // Transisi ke CLEARED jika kondisi telemetri sudah normal kembali atau alarm sudah tidak aktif di server Mastify
     // Mencakup status ACTIVE_ACK agar alarm yang sudah di-acknowledge otomatis clear saat pulih di Mastify
     state.alarmLog.forEach(item => {
-      const isStillActive = activeRuleMap.has(item.ruleType);
+      const isStillActive = item.id ? activeIdSet.has(item.id) : activeRuleMap.has(item.ruleType);
       if ((item.ruleStatus === 'ACTIVE' || item.ruleStatus === 'ACTIVE_UNACK' || item.ruleStatus === 'ACTIVE_ACK') && !isStillActive) {
         item.ruleStatus = 'CLEARED';
         item.timestamp = timeStr;
@@ -1104,9 +1141,10 @@
       }
     });
 
-    // update timestamp jika alarm masih aktif, atau unshift alarm baru (anti-duplikasi)
+    // update timestamp jika alarm masih aktif, atau unshift alarm baru (anti-duplikasi berdasarkan ID server atau ruleType)
     activeList.forEach(newAlarm => {
-      const existing = state.alarmLog.find(item => item.ruleType === newAlarm.ruleType &&
+      const existing = state.alarmLog.find(item =>
+        (newAlarm.id && item.id ? item.id === newAlarm.id : item.ruleType === newAlarm.ruleType) &&
         (item.ruleStatus === 'ACTIVE' || item.ruleStatus === 'ACTIVE_UNACK' || item.ruleStatus === 'ACTIVE_ACK'));
       if (existing) {
         existing.id = newAlarm.id || existing.id;
@@ -1643,8 +1681,8 @@
   }
 
   // ===========================================================================
-  // 8. LOGIKA POLLING 2 MODE EKSPLISIT (LIVE vs OFFLINE)
-  // ZERO AUTO-FALLBACK: Transisi hanya lewat intervensi pengguna
+  // 8. POLLING 2 MODE (LIVE vs OFFLINE)
+  // Perpindahan mode hanya melalui tombol di header
   // ===========================================================================
   async function executeTelemetryCycle() {
     updateLastSyncTimestamp();
@@ -1665,11 +1703,12 @@
 
     // MODE LIVE: sumber tunggal — REST API Mastify (Single Source of Truth)
     try {
-      // Polling telemetri, alarm, dan status keaktifan perangkat fisik di Mastify
+      // Polling telemetri, alarm, status keaktifan, dan shared attributes Mastify secara paralel
       const [data, liveAlarms, isDeviceActive] = await Promise.all([
         fetchMastifyTelemetry(),
         fetchMastifyAlarms(),
-        fetchDeviceActiveStatus()
+        fetchDeviceActiveStatus(),
+        fetchMastifySharedAttributes()
       ]);
       if (!data) throw new Error('Data telemetri kosong');
 
@@ -1717,15 +1756,23 @@
       pushTimeseriesPoint(data);
       renderMaintenancePanel(data);
 
-      // 4. Perbarui label sinkron — tambahkan keterangan stale jika hardware standby
+      // 4. Perbarui label sinkron secara ringkas agar lebar header tetap stabil
+      // Detail durasi/status lengkap dikirim ke console dan atribut data-sync-detail (tooltip)
       if (DOM.lastSyncLabel) {
         const timeStr = new Date().toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit', second: '2-digit' });
-        if (isStale) {
-          DOM.lastSyncLabel.textContent = `Sinkron: ${timeStr} WIB • ⚠ HW Standby (${staleStr})`;
+        DOM.lastSyncLabel.setAttribute('data-sync-ts', state.lastTelemetryTs > 0 ? String(state.lastTelemetryTs) : '');
+        if (!isDeviceActive) {
+          DOM.lastSyncLabel.textContent = `Sinkron: ${timeStr} WIB`;
+          DOM.lastSyncLabel.style.color = '#64748b';
+          DOM.lastSyncLabel.setAttribute('data-sync-detail', `Status: Perangkat Inactive/Standby di Mastify (${timeStr} WIB)`);
+        } else if (isStale) {
+          DOM.lastSyncLabel.textContent = `Sinkron: ${timeStr} WIB ⚠`;
           DOM.lastSyncLabel.style.color = '#d97706'; // amber
+          DOM.lastSyncLabel.setAttribute('data-sync-detail', `HW Standby: ESP32 tidak mengirim data baru selama ${staleStr} (${staleSec} detik).`);
         } else {
           DOM.lastSyncLabel.textContent = `Sinkron: ${timeStr} WIB`;
           DOM.lastSyncLabel.style.color = '';
+          DOM.lastSyncLabel.setAttribute('data-sync-detail', `Tersinkronisasi normal dengan Mastify Cloud (${timeStr} WIB).`);
         }
       }
 
@@ -1735,7 +1782,10 @@
       if (DOM.statusDot) DOM.statusDot.className = 'rocker-led error';
       if (DOM.dataSourceText) DOM.dataSourceText.textContent = `LIVE API: Terputus (${err.message})`;
       if (DOM.lastSyncLabel) {
-        DOM.lastSyncLabel.textContent = `Sinkron: Terputus (${new Date().toLocaleTimeString('id-ID')} WIB)`;
+        const errTimeStr = new Date().toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit', second: '2-digit' });
+        DOM.lastSyncLabel.textContent = `Sinkron: ${errTimeStr} WIB ✕`;
+        DOM.lastSyncLabel.style.color = '#dc2626';
+        DOM.lastSyncLabel.setAttribute('data-sync-detail', `Koneksi Mastify API terputus (${err.message}) pada ${errTimeStr} WIB.`);
       }
       // Pertahankan data terakhir di layar; tidak render frame fallback offline di mode Live
     }
@@ -1809,180 +1859,6 @@
     }
   };
 
-  // ===========================================================================
-  // TEST HARNESS: UJI DEFENSIVE HANDLING (PENGUJIAN STRES 100%)
-  // Menguji Presentation Layer terhadap payload ekstrem firmware ESP32
-  // ===========================================================================
-  window.runDefensiveStressTest = function () {
-    console.group('%c[GMS DEFENSIVE TEST] Memulai Uji Defensive Handling (Target: 100%)', 'color: #2563eb; font-weight: bold; font-size: 13px;');
-    console.info('Menguji ketahanan Presentation Layer terhadap payload ekstrem firmware ESP32...');
-
-    const scenarios = [
-      {
-        name: 'Skenario 1: Cold Boot / Objek Kosong ({})',
-        desc: 'Firmware baru booting, belum ada satu pun parameter terkirim ke Mastify',
-        payload: {}
-      },
-      {
-        name: 'Skenario 2: Null Total (Seluruh parameter null)',
-        desc: 'Semua sensor & parameter elektrik bernilai null secara eksplisit',
-        payload: {
-          engine_state: null,
-          eng_speed_rpm: null,
-          oil_press_bar: null,
-          press_status: null,
-          coolant_temp_c: null,
-          engine_temp_c: null,
-          temp_status: null,
-          fuel_level_mm: null,
-          fuel_vol_l: null,
-          fuel_status: null,
-          batt_volt_v: null,
-          battery_v: null,
-          run_hours: null,
-          maint_due_h: null,
-          maintenance_status: null,
-          fuel_est_l: null,
-          v_l1: null,
-          v_l2: null,
-          v_l3: null,
-          v_unbal_pct: null,
-          voltage_balance: null,
-          i_l1: null,
-          i_l2: null,
-          i_l3: null,
-          i_unbal_pct: null,
-          p_kw: null,
-          s_kva: null,
-          pf: null,
-          freq_hz: null,
-          load_pct: null,
-          load_status: null,
-          ai1_st: null,
-          ai2_st: null,
-          ai3_st: null
-        }
-      },
-      {
-        name: 'Skenario 3: Sensor Analog Putus (NAMUR NE43 Fault)',
-        desc: 'Sensor analog PT100, 4-20mA, dan level lepas / 0 mA (kunci sensor absen)',
-        payload: {
-          engine_state: 'STOPPED',
-          battery_v: 24.5,
-          freq_hz: 0.0,
-          v_l1: 0.0, v_l2: 0.0, v_l3: 0.0,
-          p_kw: 0.0,
-          ai1_st: 'FAULT_LOW',
-          ai2_st: 'FAULT_LOW',
-          ai3_st: 'FAULT_LOW',
-          press_status: 'SENSOR_FAULT',
-          temp_status: 'SENSOR_FAULT',
-          fuel_status: 'SENSOR_FAULT'
-        }
-      },
-      {
-        name: 'Skenario 4: Power Meter RS-485 Timeout / Mati',
-        desc: 'Komunikasi Modbus mati, parameter V, I, P, S, Freq hilang (Real Hardware Mode)',
-        payload: {
-          engine_state: 'RUNNING',
-          engine_temp_c: 82.4,
-          oil_press_bar: 3.5,
-          fuel_level_mm: 850,
-          temp_status: 'NORMAL',
-          press_status: 'NORMAL',
-          fuel_status: 'NORMAL',
-          run_hours: 145.2,
-          maint_due_h: 104.8,
-          v_l1: null, v_l2: null, v_l3: null,
-          i_l1: null, i_l2: null, i_l3: null,
-          p_kw: null, s_kva: null, pf: null,
-          v_unbal_pct: null, i_unbal_pct: null,
-          load_pct: null, freq_hz: null
-        }
-      },
-      {
-        name: 'Skenario 5: Malformed Data Ekstrem (String acak, NaN, Tipe salah)',
-        desc: 'Data korup / salah tipe data dari server (bukan angka)',
-        payload: {
-          engine_state: 'UNKNOWN_RANDOM_STATE',
-          battery_v: 'invalid_volts',
-          freq_hz: NaN,
-          engine_temp_c: '999_invalid',
-          oil_press_bar: 'bad_pressure',
-          fuel_level_mm: undefined,
-          v_l1: 'abc', v_l2: NaN, v_l3: {},
-          v_unbal_pct: 'not_a_number',
-          i_unbal_pct: NaN,
-          p_kw: 'undefined',
-          run_hours: 'corrupted',
-          maint_due_h: NaN,
-          maintenance_status: 12345,
-          fuel_est_l: 'null_str'
-        }
-      },
-      {
-        name: 'Skenario 6: Payload Undefined / Null Langsung',
-        desc: 'Respons API gagal total atau timeout tanpa objek kembalian',
-        payload: null
-      }
-    ];
-
-    const results = [];
-    let passedCount = 0;
-
-    scenarios.forEach((sc, idx) => {
-      let passed = true;
-      let errorMsg = null;
-      try {
-        const dummyAlarms = [];
-        syncSensorStatusFromAlarms(sc.payload, dummyAlarms);
-        renderRealtimePanel(sc.payload || {});
-        renderMaintenancePanel(sc.payload || {});
-        pushTimeseriesPoint(sc.payload || {});
-        renderAlarmSystem(dummyAlarms, `Stress Test ${idx + 1}`);
-      } catch (err) {
-        passed = false;
-        errorMsg = err.message || String(err);
-      }
-
-      if (passed) {
-        passedCount++;
-        results.push({ Skenario: sc.name, Deskripsi: sc.desc, Status: 'PASSED (0 Error)' });
-      } else {
-        results.push({ Skenario: sc.name, Deskripsi: sc.desc, Status: `FAILED: ${errorMsg}` });
-      }
-    });
-
-    console.table(results);
-
-    const total = scenarios.length;
-    const isSuccess = (passedCount === total);
-    const scorePct = Math.round((passedCount / total) * 100);
-
-    if (isSuccess) {
-      console.log(`%c[HASIL AKHIR] KETAHANAN DEFENSIVE DASHBOARD: ${scorePct}% (LOLOS PENUH)`, 'color: #059669; font-weight: bold; font-size: 14px;');
-      console.info('Semua skenario ekstrem ditangani dengan aman: tidak ada TypeError, unhandled exception, atau freeze.');
-    } else {
-      console.error(`[HASIL AKHIR] Terdapat kegagalan (${passedCount}/${total} lolos). Skor: ${scorePct}%.`);
-    }
-
-    console.groupEnd();
-
-    // Pulihkan kembali siklus telemetri normal setelah 3 detik
-    setTimeout(() => {
-      console.info('[GMS Test] Memulihkan dashboard ke siklus telemetri normal...');
-      executeTelemetryCycle();
-    }, 3000);
-
-    return {
-      totalTests: total,
-      passed: passedCount,
-      failed: total - passedCount,
-      score: `${scorePct}%`,
-      status: isSuccess ? '100% DEFENSIVE READY' : 'DEFENSIVE AUDIT FAILED'
-    };
-  };
-
   function setOperationMode(mode) {
     if (mode === state.currentMode) return;
     state.currentMode = mode;
@@ -2049,6 +1925,10 @@
         second: '2-digit'
       });
       DOM.lastSyncLabel.textContent = `Sinkron: ${timeStr} WIB`;
+      if (state.currentMode === MODES.OFFLINE) {
+        DOM.lastSyncLabel.style.color = '';
+        DOM.lastSyncLabel.setAttribute('data-sync-detail', `Mode Simulasi Offline (dataLab.js) • Siklus ${timeStr} WIB.`);
+      }
     }
   }
 
