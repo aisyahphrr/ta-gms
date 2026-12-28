@@ -137,7 +137,7 @@
         const w = attrVal('thr_temp_warn', 90);
         const c = attrVal('thr_temp_crit', 100);
         const clr = attrVal('thr_temp_clr', 88);
-        return `Sensor RTD PT100 (4–20 mA).\n• Normal: ≤ ${clr} °C (Clear)\n• Major/Warning: ≥ ${w} °C (debounce 10s)\n• Critical: ≥ ${c} °C (debounce 10s)\n• NAMUR NE43 Fault: < 3.8 mA atau > 20.5 mA\n\nRumus Konversi 4–20 mA:\nT = T_min + ((I_mA - 4) / 16) × (T_max - T_min)\n${attrSourceTag()}`;
+        return `Sensor RTD PT100 (4–20 mA).\n• Normal: ≤ ${clr} °C (Clear)\n• Major/Warning: ≥ ${w} °C (debounce 10s)\n• Critical: ≥ ${c} °C (debounce 10s)\n• NAMUR NE43 Fault: ≤ 3.6 mA atau ≥ 21.0 mA\n\nRumus Konversi 4–20 mA:\nT = T_min + ((I_mA - 4) / 16) × (T_max - T_min)\n${attrSourceTag()}`;
       }
     },
     {
@@ -150,7 +150,7 @@
         const cHi = attrVal('thr_oil_press_crit_hi', 5.0);
         const clrLo = attrVal('thr_oil_press_clr_lo', 3.6);
         const clrHi = attrVal('thr_oil_press_clr_hi', 4.4);
-        return `Transducer tekanan oli 0–10 bar.\n• Normal (Auto-Clear): ${clrLo} – ${clrHi} bar\n• Warning: ≤ ${wLo} atau ≥ ${wHi} bar (debounce 30s)\n• Critical: ≤ ${cLo} atau ≥ ${cHi} bar (saat RUNNING, 30s)\n• NAMUR NE43 Fault: < 3.8 mA atau > 20.5 mA\n\nRumus Konversi 4–20 mA:\nP = ((I_mA - 4) / 16) × 10 bar\n${attrSourceTag()}`;
+        return `Transducer tekanan oli 0–10 bar.\n• Normal (Auto-Clear): ${clrLo} – ${clrHi} bar\n• Warning: ≤ ${wLo} atau ≥ ${wHi} bar (debounce 30s)\n• Critical: ≤ ${cLo} atau ≥ ${cHi} bar (saat RUNNING, 30s)\n• NAMUR NE43 Fault: ≤ 3.6 mA atau ≥ 21.0 mA\n\nRumus Konversi 4–20 mA:\nP = ((I_mA - 4) / 16) × 10 bar\n${attrSourceTag()}`;
       }
     },
     {
@@ -161,7 +161,7 @@
         const cLo = attrVal('thr_fuel_crit_lo', 200);
         const clrLo = attrVal('thr_fuel_clr_lo', 450);
         const cal = attrVal('level_calibrated', true);
-        return `Sensor hidrostatik 4–20 mA (0–5 m).\n• Normal (Auto-Clear): > ${clrLo} mm\n• Warning: ≤ ${wLo} mm | Critical: ≤ ${cLo} mm\n• Kalibrasi Aktif (level_calibrated): ${cal}\n• NAMUR NE43 Fault: < 3.8 mA atau > 20.5 mA\n\nRumus:\nLevel (mm) = ((I_mA - 4) / 16) × 5000\n${attrSourceTag()}`;
+        return `Sensor hidrostatik 4–20 mA (0–5 m).\n• Normal (Auto-Clear): > ${clrLo} mm\n• Warning: ≤ ${wLo} mm | Critical: ≤ ${cLo} mm\n• Kalibrasi Aktif (level_calibrated): ${cal}\n• NAMUR NE43 Fault: ≤ 3.6 mA atau ≥ 21.0 mA\n\nRumus:\nLevel (mm) = ((I_mA - 4) / 16) × 5000\n${attrSourceTag()}`;
       }
     },
     {

@@ -263,7 +263,7 @@ const DATA_LAB = {
       timestamp: '08:42:19',
       level: 'MAJOR',
       ruleType: 'SENSOR_FAULT_AI1',
-      message: 'Loop arus AI1 Pressure Sensor terdeteksi fluktuasi di luar batas valid (< 3.8mA).',
+      message: 'Loop arus AI1 Pressure Sensor terdeteksi fluktuasi di luar batas valid (≤ 3.6mA).',
       ruleStatus: 'ACTIVE_UNACK'
     }
   ],
@@ -291,7 +291,7 @@ const DATA_LAB = {
       timestamp: '08:42:19',
       level: 'MAJOR',
       ruleType: 'SENSOR_FAULT_AI1',
-      message: 'Loop arus AI1 Pressure Sensor terdeteksi fluktuasi di luar batas valid (< 3.8mA).',
+      message: 'Loop arus AI1 Pressure Sensor terdeteksi fluktuasi di luar batas valid (≤ 3.6mA).',
       ruleStatus: 'ACTIVE_UNACK'
     },
     {

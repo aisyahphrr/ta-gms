@@ -1011,7 +1011,7 @@
     LOAD_FAULT: { code: 'LOAD_FAULT', msg: 'Beban genset melebihi kapasitas daya nominal (overload).' },
     CURRENT_IMBALANCE: { code: 'CURRENT_IMBALANCE', msg: 'Ketidakseimbangan arus 3-fasa NEMA melebihi ambang batas aman.' },
     FUEL_LEVEL: { code: 'FUEL_LEVEL', msg: 'Level solar tangki genset di bawah batas aman operasional.' },
-    SENSOR_FAULT_AI1: { code: 'SENSOR_FAULT_AI1', msg: 'Sinyal loop 4-20mA sensor tekanan oli (AI1) fault: di luar rentang NAMUR NE43 (< 3.8mA / > 20.5mA).' },
+    SENSOR_FAULT_AI1: { code: 'SENSOR_FAULT_AI1', msg: 'Sinyal loop 4-20mA sensor tekanan oli (AI1) fault: di luar rentang NAMUR NE43 (≤ 3.6mA / ≥ 21.0mA).' },
     SENSOR_FAULT_AI2: { code: 'SENSOR_FAULT_AI2', msg: 'Sinyal loop 4-20mA sensor suhu pendingin engine (AI2 PT100) fault: di luar rentang NAMUR NE43.' },
     SENSOR_FAULT_AI3: { code: 'SENSOR_FAULT_AI3', msg: 'Sinyal loop 4-20mA sensor level solar (AI3 Hydrostatic) fault: di luar rentang NAMUR NE43.' },
     BATTERY_FAULT: { code: 'BATTERY_FAULT', msg: 'Tegangan baterai starter lemah di bawah batas 24.0 V.' },
@@ -1101,9 +1101,9 @@
       voltage: { id: null, isServerAlarm: false, timestamp: timeStr, level: 'CRITICAL', ruleType: 'VOLTAGE_FAULT', message: 'SIMULASI: Deviasi tegangan 3-fasa NEMA kritis (4.3% > 3.0%). Risiko overheat belitan alternator.', ruleStatus: 'ACTIVE' },
       freq: { id: null, isServerAlarm: false, timestamp: timeStr, level: 'MAJOR', ruleType: 'FREQ_FAULT', message: 'SIMULASI: Frekuensi alternator menyimpang dari nominal 50.0 Hz (48.2 Hz).', ruleStatus: 'ACTIVE' },
       imbalance: { id: null, isServerAlarm: false, timestamp: timeStr, level: 'CRITICAL', ruleType: 'CURRENT_IMBALANCE', message: 'SIMULASI: Ketidakseimbangan arus 3-fasa rata-rata kritis (48.5% > 40.0%).', ruleStatus: 'ACTIVE' },
-      sensor_ai1: { id: null, isServerAlarm: false, timestamp: timeStr, level: 'MAJOR', ruleType: 'SENSOR_FAULT_AI1', message: 'SIMULASI: Loop 4-20mA sensor AI1 Pressure Transducer terputus (< 3.8mA). NAMUR NE43 FAULT_LOW.', ruleStatus: 'ACTIVE' },
-      sensor_ai2: { id: null, isServerAlarm: false, timestamp: timeStr, level: 'CRITICAL', ruleType: 'SENSOR_FAULT_AI2', message: 'SIMULASI: Loop 4-20mA sensor AI2 PT100 Suhu Pendingin Engine terputus (< 3.8mA). NAMUR NE43 FAULT_LOW.', ruleStatus: 'ACTIVE' },
-      sensor_ai3: { id: null, isServerAlarm: false, timestamp: timeStr, level: 'CRITICAL', ruleType: 'SENSOR_FAULT_AI3', message: 'SIMULASI: Loop 4-20mA sensor AI3 Hydrostatic Level Solar terputus (< 3.8mA). NAMUR NE43 FAULT_LOW.', ruleStatus: 'ACTIVE' }
+      sensor_ai1: { id: null, isServerAlarm: false, timestamp: timeStr, level: 'CRITICAL', ruleType: 'SENSOR_FAULT_AI1', message: 'SIMULASI: Loop 4-20mA sensor AI1 Pressure Transducer terputus (≤ 3.6mA). NAMUR NE43 FAULT_LOW.', ruleStatus: 'ACTIVE' },
+      sensor_ai2: { id: null, isServerAlarm: false, timestamp: timeStr, level: 'CRITICAL', ruleType: 'SENSOR_FAULT_AI2', message: 'SIMULASI: Loop 4-20mA sensor AI2 PT100 Suhu Pendingin Engine terputus (≤ 3.6mA). NAMUR NE43 FAULT_LOW.', ruleStatus: 'ACTIVE' },
+      sensor_ai3: { id: null, isServerAlarm: false, timestamp: timeStr, level: 'CRITICAL', ruleType: 'SENSOR_FAULT_AI3', message: 'SIMULASI: Loop 4-20mA sensor AI3 Hydrostatic Level Solar terputus (≤ 3.6mA). NAMUR NE43 FAULT_LOW.', ruleStatus: 'ACTIVE' }
     };
 
     if (sim && sim !== 'normal' && SIM_ALARMS[sim]) {
