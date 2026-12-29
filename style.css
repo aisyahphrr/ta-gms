@@ -532,6 +532,11 @@ body {
   border-color: var(--color-fault-border);
 }
 
+.engine-state-card.state-disconnected {
+  background: linear-gradient(135deg, #f1f5f9, #ffffff);
+  border-color: #cbd5e1;
+}
+
 .engine-state-header {
   display: flex;
   align-items: center;
@@ -580,6 +585,11 @@ body {
   background: var(--color-fault);
   box-shadow: 0 0 10px rgba(220, 38, 38, 0.8);
   animation: beacon-pulse 0.8s infinite;
+}
+
+.engine-state-card.state-disconnected .state-beacon-pulse {
+  background: #94a3b8;
+  box-shadow: none;
 }
 
 @keyframes beacon-pulse {
@@ -645,6 +655,11 @@ body {
   color: var(--color-fault);
 }
 
+.engine-state-card.state-disconnected .state-icon {
+  border-color: #cbd5e1;
+  color: #64748b;
+}
+
 .state-details {
   display: flex;
   flex-direction: column;
@@ -677,6 +692,10 @@ body {
 
 .engine-state-card.state-fault .state-text-primary {
   color: var(--color-fault);
+}
+
+.engine-state-card.state-disconnected .state-text-primary {
+  color: #64748b;
 }
 
 .state-note {

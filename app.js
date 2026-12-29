@@ -354,11 +354,13 @@
       'p_kw', 's_kva', 'pf',
       'i_unbal_pct',
       'ai1_st', 'ai2_st', 'ai3_st',
+      'ewig_modbus_ok', 'fault_modbus', 'sim_active',
       'battery_v',
       'freq_hz',
       'fuel_level_mm', 'fuel_vol_l', 'fuel_status',
+      'eng_speed_rpm', 'rpm_calc',
       'run_hours', 'hourMeter', 'runHours',
-      'maint_due_h', 'maintenance_status', 'maintenanceStatus', 'maint_status', 'maintStatus', 'maintenanceDueHours', 'maintDue',
+      'maint_due_h', 'maintenance_status', 'maintenanceStatus', 'maint_status', 'maintStatus', 'sim_service_status', 'maintenanceDueHours', 'maintDue',
       'fuel_est_l', 'sim_fuel_est_l', 'fuelEstimate',
       'alarm_level', 'alarm_msg',
       'fw_ver', 'fw_version', 'uptime_s', 'buf_count', 'reset_reason'
@@ -397,7 +399,7 @@
     // Ekstraksi timestamp data telemetri terbaru dari parameter sensor fisik nyata
     // Catatan: Hanya periksa entri dengan nilai valid (bukan null/undefined)
     // karena ThingsBoard sering mengembalikan timestamp request saat ini untuk key hantu/null.
-    const HARDWARE_KEYS = ['oil_press_bar', 'engine_temp_c', 'fuel_level_mm', 'ai1_st', 'ai2_st', 'ai3_st'];
+    const HARDWARE_KEYS = ['oil_press_bar', 'engine_temp_c', 'fuel_level_mm', 'ai1_st', 'ai2_st', 'ai3_st', 'ewig_modbus_ok', 'sim_active', 'uptime_s'];
     let maxTs = 0;
     for (const k of HARDWARE_KEYS) {
       if (Array.isArray(raw[k]) && raw[k].length > 0 && raw[k][0].ts && raw[k][0].value !== null && raw[k][0].value !== undefined) {
@@ -423,13 +425,38 @@
       return isNaN(v) ? null : v;
     }
 
-    const rawRunHours = safeNum(getLatestVal('run_hours', 'hourMeter', 'runHours'));
-    let rawMaintDue = safeNum(getLatestVal('maint_due_h', 'maintenanceDueHours', 'maintDue'));
-    if ((rawMaintDue === null || rawMaintDue === undefined) && rawRunHours !== null && rawRunHours !== undefined) {
+    function safeBool(val) {
+      if (val === true) return true;
+      if (val === false) return false;
+      if (typeof val === 'string') {
+        const s = val.trim().toLowerCase();
+        if (s === 'true') return true;
+        if (s === 'false') return false;
+      }
+      return null;
+    }
+
+    const simActive = safeBool(getLatestVal('sim_active'));
+    const ewigModbusOk = safeBool(getLatestVal('ewig_modbus_ok'));
+    const faultModbus = (getLatestVal('fault_modbus') === true || getLatestVal('fault_modbus') === 'true');
+    const isEwigDisconnected = (ewigModbusOk === false || faultModbus);
+
+    const ai1St = getLatestVal('ai1_st') || null;
+    const ai2St = getLatestVal('ai2_st') || null;
+    const ai3St = getLatestVal('ai3_st') || null;
+    const isAi1Disc = isSensorDisconnected(ai1St);
+    const isAi2Disc = isSensorDisconnected(ai2St);
+    const isAi3Disc = isSensorDisconnected(ai3St);
+
+    const hideSynth = (simActive === false);
+
+    const rawRunHours = hideSynth ? null : safeNum(getLatestVal('run_hours', 'hourMeter', 'runHours'));
+    let rawMaintDue = hideSynth ? null : safeNum(getLatestVal('maint_due_h', 'maintenanceDueHours', 'maintDue'));
+    if (!hideSynth && (rawMaintDue === null || rawMaintDue === undefined) && rawRunHours !== null && rawRunHours !== undefined) {
       // Buku Induk Spesifikasi Section 3.K: maint_due_h = 250 - (run_hours % 250)
       rawMaintDue = parseFloat((250 - (rawRunHours % 250)).toFixed(1));
     }
-    let parsedMaintStatus = getLatestVal('maintenance_status', 'maintenanceStatus', 'maint_status', 'maintStatus');
+    let parsedMaintStatus = hideSynth ? null : getLatestVal('maintenance_status', 'maintenanceStatus', 'maint_status', 'maintStatus', 'sim_service_status');
     if (parsedMaintStatus && typeof parsedMaintStatus === 'string') {
       parsedMaintStatus = parsedMaintStatus.trim();
     } else if (rawMaintDue !== null && rawMaintDue !== undefined) {
@@ -440,22 +467,23 @@
       parsedMaintStatus = null;
     }
 
-    const coolantTemp = safeNum(getLatestVal('coolant_temp_c', 'engine_temp_c', 'temperature'));
-    const battVolt = safeNum(getLatestVal('batt_volt_v', 'battery_v'));
-    const pKw = safeNum(getLatestVal('p_total_kw', 'p_kw'));
-    const sKva = safeNum(getLatestVal('s_total_kva', 's_kva'));
-    const pfAvg = safeNum(getLatestVal('pf_avg', 'pf'));
-    const vL1 = safeNum(getLatestVal('v_l1_n', 'v_l1', 'v_11'));
-    const vL2 = safeNum(getLatestVal('v_l2_n', 'v_l2', 'v_12'));
-    const vL3 = safeNum(getLatestVal('v_l3_n', 'v_l3', 'v_13'));
-    const iL1 = safeNum(getLatestVal('i_l1', 'i_1', 'i_r'));
-    const iL2 = safeNum(getLatestVal('i_l2', 'i_2', 'i_s'));
-    const iL3 = safeNum(getLatestVal('i_l3', 'i_3', 'i_t'));
+    const coolantTemp = isAi2Disc ? null : safeNum(getLatestVal('coolant_temp_c', 'engine_temp_c', 'temperature'));
+    const oilPress = isAi1Disc ? null : safeNum(getLatestVal('oil_press_bar', 'pressure'));
+    const battVolt = hideSynth ? null : safeNum(getLatestVal('batt_volt_v', 'battery_v'));
+    const pKw = isEwigDisconnected ? null : safeNum(getLatestVal('p_total_kw', 'p_kw'));
+    const sKva = isEwigDisconnected ? null : safeNum(getLatestVal('s_total_kva', 's_kva'));
+    const pfAvg = isEwigDisconnected ? null : safeNum(getLatestVal('pf_avg', 'pf'));
+    const vL1 = isEwigDisconnected ? null : safeNum(getLatestVal('v_l1_n', 'v_l1', 'v_11'));
+    const vL2 = isEwigDisconnected ? null : safeNum(getLatestVal('v_l2_n', 'v_l2', 'v_12'));
+    const vL3 = isEwigDisconnected ? null : safeNum(getLatestVal('v_l3_n', 'v_l3', 'v_13'));
+    const iL1 = isEwigDisconnected ? null : safeNum(getLatestVal('i_l1', 'i_1', 'i_r'));
+    const iL2 = isEwigDisconnected ? null : safeNum(getLatestVal('i_l2', 'i_2', 'i_s'));
+    const iL3 = isEwigDisconnected ? null : safeNum(getLatestVal('i_l3', 'i_3', 'i_t'));
 
     // Baca unbalance dan deviasi langsung dari data Mastify (Single Source of Truth)
     // Ketidakseimbangan tegangan NEMA (Prioritas: Mastify -> Hitung Langsung dari Tegangan 3-Fasa)
-    let vUnbal = safeNum(getLatestVal('v_unbal_pct', 'voltage_unbalance', 'unbalance'));
-    if (vUnbal === null && vL1 !== null && vL2 !== null && vL3 !== null) {
+    let vUnbal = isEwigDisconnected ? null : safeNum(getLatestVal('v_unbal_pct', 'voltage_unbalance', 'unbalance'));
+    if (!isEwigDisconnected && vUnbal === null && vL1 !== null && vL2 !== null && vL3 !== null) {
       const vAvg = (vL1 + vL2 + vL3) / 3.0;
       if (vAvg > 0) {
         const maxVDiff = Math.max(Math.abs(vL1 - vAvg), Math.abs(vL2 - vAvg), Math.abs(vL3 - vAvg));
@@ -463,16 +491,16 @@
       }
     }
 
-    let voltBalanceText = getLatestVal('voltage_balance') || null;
-    if (!voltBalanceText && vUnbal !== null) {
+    let voltBalanceText = isEwigDisconnected ? null : (getLatestVal('voltage_balance') || null);
+    if (!isEwigDisconnected && !voltBalanceText && vUnbal !== null) {
       if (vUnbal > 3.0) voltBalanceText = 'CRITICAL (FAULT)';
       else if (vUnbal > 2.0) voltBalanceText = 'WARNING (MAJOR)';
       else voltBalanceText = 'SEIMBANG (NORMAL)';
     }
 
     // Ketidakseimbangan arus NEMA (Prioritas: Mastify -> Hitung Langsung dari Arus 3-Fasa)
-    let iUnbal = safeNum(getLatestVal('i_unbal_avg_15m', 'i_unbal_pct'));
-    if (iUnbal === null && iL1 !== null && iL2 !== null && iL3 !== null) {
+    let iUnbal = isEwigDisconnected ? null : safeNum(getLatestVal('i_unbal_avg_15m', 'i_unbal_pct'));
+    if (!isEwigDisconnected && iUnbal === null && iL1 !== null && iL2 !== null && iL3 !== null) {
       const iAvg = (iL1 + iL2 + iL3) / 3.0;
       if (iAvg > 0) {
         const maxIDiff = Math.max(Math.abs(iL1 - iAvg), Math.abs(iL2 - iAvg), Math.abs(iL3 - iAvg));
@@ -480,33 +508,33 @@
       }
     }
 
-    const loadPct = safeNum(getLatestVal('load_pct', 'load'));
-    const loadStatus = getLatestVal('load_status') || (loadPct !== null ? 'NORMAL' : null);
+    const loadPct = isEwigDisconnected ? null : safeNum(getLatestVal('load_pct', 'load'));
+    const loadStatus = isEwigDisconnected ? 'DISCONNECTED' : (getLatestVal('load_status') || (loadPct !== null ? 'NORMAL' : null));
 
     // Level solar dan volume solar murni dari field Mastify (Rule Chain)
-    const fuelMmVal = safeNum(getLatestVal('fuel_level_mm'));
-    const fuelVolVal = safeNum(getLatestVal('fuel_vol_l'));
-    const fuelStatusVal = getLatestVal('fuel_status') || 'NORMAL';
-    const tempStatusVal = getLatestVal('temp_status') || 'NORMAL';
-    const pressStatusVal = getLatestVal('press_status') || 'NORMAL';
+    const fuelMmVal = isAi3Disc ? null : safeNum(getLatestVal('fuel_level_mm'));
+    const fuelVolVal = isAi3Disc ? null : safeNum(getLatestVal('fuel_vol_l'));
+    const fuelStatusVal = isAi3Disc ? 'DISCONNECTED' : (getLatestVal('fuel_status') || 'NORMAL');
+    const tempStatusVal = isAi2Disc ? 'DISCONNECTED' : (getLatestVal('temp_status') || 'NORMAL');
+    const pressStatusVal = isAi1Disc ? 'DISCONNECTED' : (getLatestVal('press_status') || 'NORMAL');
 
     // Estimasi konsumsi BBM kumulatif (Prioritas: fuel_est_l -> sim_fuel_est_l -> Hitung SFC)
-    let fuelEstVal = safeNum(getLatestVal('fuel_est_l', 'sim_fuel_est_l', 'fuelEstimate'));
-    if (fuelEstVal === null && rawRunHours !== null && rawRunHours > 0) {
+    let fuelEstVal = hideSynth ? null : safeNum(getLatestVal('fuel_est_l', 'sim_fuel_est_l', 'fuelEstimate'));
+    if (!hideSynth && fuelEstVal === null && rawRunHours !== null && rawRunHours > 0) {
       const activeKw = (pKw !== null && pKw > 0) ? pKw : 22.0;
       fuelEstVal = parseFloat((rawRunHours * activeKw * 0.24).toFixed(1));
     }
 
     return {
       // A. Engine & Mekanikal
-      engine_state: getLatestVal('engine_state', 'status') || null,
-      eng_speed_rpm: safeNum(getLatestVal('eng_speed_rpm', 'rpm', 'speed')),
-      oil_press_bar: safeNum(getLatestVal('oil_press_bar', 'pressure')),
+      engine_state: hideSynth ? null : (getLatestVal('engine_state', 'status') || null),
+      eng_speed_rpm: hideSynth ? null : safeNum(getLatestVal('eng_speed_rpm', 'rpm_calc', 'rpm', 'speed')),
+      oil_press_bar: oilPress,
       press_status: pressStatusVal,
       coolant_temp_c: coolantTemp,
       engine_temp_c: coolantTemp,
       temp_status: tempStatusVal,
-      fuel_level_mm: fuelMmVal !== null ? fuelMmVal : safeNum(getLatestVal('fuel_vol_l')),
+      fuel_level_mm: fuelMmVal !== null ? fuelMmVal : (isAi3Disc ? null : safeNum(getLatestVal('fuel_vol_l'))),
       fuel_vol_l: fuelVolVal,
       fuel_status: fuelStatusVal,
       batt_volt_v: battVolt,
@@ -523,17 +551,17 @@
       v_l1: vL1,
       v_l2: vL2,
       v_l3: vL3,
-      v_l1_l2: safeNum(getLatestVal('v_l1_l2')),
-      v_l2_l3: safeNum(getLatestVal('v_l2_l3')),
-      v_l3_l1: safeNum(getLatestVal('v_l3_l1')),
+      v_l1_l2: isEwigDisconnected ? null : safeNum(getLatestVal('v_l1_l2')),
+      v_l2_l3: isEwigDisconnected ? null : safeNum(getLatestVal('v_l2_l3')),
+      v_l3_l1: isEwigDisconnected ? null : safeNum(getLatestVal('v_l3_l1')),
       v_unbal_pct: vUnbal,
       voltage_balance: voltBalanceText,
       i_l1: iL1,
       i_l2: iL2,
       i_l3: iL3,
       i_unbal_pct: iUnbal,
-      i_unbal_avg_15m: safeNum(getLatestVal('i_unbal_avg_15m')) !== null ? safeNum(getLatestVal('i_unbal_avg_15m')) : iUnbal,
-      freq_hz: safeNum(getLatestVal('freq_hz')),
+      i_unbal_avg_15m: isEwigDisconnected ? null : (safeNum(getLatestVal('i_unbal_avg_15m')) !== null ? safeNum(getLatestVal('i_unbal_avg_15m')) : iUnbal),
+      freq_hz: isEwigDisconnected ? null : safeNum(getLatestVal('freq_hz')),
       p_total_kw: pKw,
       p_kw: pKw,
       s_total_kva: sKva,
@@ -546,11 +574,13 @@
       // C. Hardware Diagnostic & Fault Flags
       fault_ai1: (getLatestVal('fault_ai1') === true || getLatestVal('fault_ai1') === 'true'),
       fault_ai2: (getLatestVal('fault_ai2') === true || getLatestVal('fault_ai2') === 'true'),
-      fault_modbus: (getLatestVal('fault_modbus') === true || getLatestVal('fault_modbus') === 'true'),
+      fault_modbus: faultModbus,
+      ewig_modbus_ok: ewigModbusOk,
+      sim_active: simActive,
       maint_req: (getLatestVal('maint_req') === true || getLatestVal('maint_req') === 'true'),
-      ai1_st: getLatestVal('ai1_st') || null,
-      ai2_st: getLatestVal('ai2_st') || null,
-      ai3_st: getLatestVal('ai3_st') || null,
+      ai1_st: ai1St,
+      ai2_st: ai2St,
+      ai3_st: ai3St,
       sensor_fault: (getLatestVal('sensor_fault') === true || getLatestVal('sensor_fault') === 'true'),
 
       // D. Diagnostik Firmware ESP32-S3 & OTA
@@ -583,17 +613,21 @@
     if (!data.ai2_st && getSeverity('SENSOR_FAULT_AI2')) data.ai2_st = 'FAULT_LOW';
     if (!data.ai3_st && getSeverity('SENSOR_FAULT_AI3')) data.ai3_st = 'FAULT_LOW';
 
-    // 1. Suhu Mesin: Alarm ENGINE_TEMP aktif -> CRITICAL / MAJOR, jika tidak -> NORMAL
-    data.temp_status = getSeverity('ENGINE_TEMP') || 'NORMAL';
+    // 1. Suhu Mesin: DISCONNECTED -> pertahankan DISCONNECTED; jika tidak, cek alarm ENGINE_TEMP
+    data.temp_status = isSensorDisconnected(data.ai2_st) ? 'DISCONNECTED' : (getSeverity('ENGINE_TEMP') || 'NORMAL');
 
-    // 2. Tekanan Oli: Alarm OIL_PRESSURE aktif -> CRITICAL / MAJOR, jika tidak -> NORMAL
-    data.press_status = getSeverity('OIL_PRESSURE') || 'NORMAL';
+    // 2. Tekanan Oli: DISCONNECTED -> pertahankan DISCONNECTED; jika tidak, cek alarm OIL_PRESSURE
+    data.press_status = isSensorDisconnected(data.ai1_st) ? 'DISCONNECTED' : (getSeverity('OIL_PRESSURE') || 'NORMAL');
 
-    // 3. Level Solar: Alarm FUEL_LEVEL aktif -> CRITICAL / MAJOR, jika tidak -> NORMAL
-    data.fuel_status = getSeverity('FUEL_LEVEL') || 'NORMAL';
+    // 3. Level Solar: DISCONNECTED -> pertahankan DISCONNECTED; jika tidak, cek alarm FUEL_LEVEL
+    data.fuel_status = isSensorDisconnected(data.ai3_st) ? 'DISCONNECTED' : (getSeverity('FUEL_LEVEL') || 'NORMAL');
 
-    // 4. Beban Genset: Alarm LOAD_FAULT aktif -> CRITICAL / MAJOR, jika tidak -> NORMAL
-    data.load_status = getSeverity('LOAD_FAULT') || (data.load_pct !== null && data.load_pct !== undefined ? 'NORMAL' : null);
+    // 4. Beban Genset: EWIG tidak terhubung -> DISCONNECTED; jika tidak, cek alarm LOAD_FAULT
+    if (data.ewig_modbus_ok === false || data.fault_modbus) {
+      data.load_status = 'DISCONNECTED';
+    } else {
+      data.load_status = getSeverity('LOAD_FAULT') || (data.load_pct !== null && data.load_pct !== undefined ? 'NORMAL' : null);
+    }
   }
 
   function renderRealtimePanel(data) {
@@ -606,7 +640,7 @@
     if (DOM.valEngSpeedRpm) {
       if (data.eng_speed_rpm !== undefined && data.eng_speed_rpm !== null && !isNaN(Number(data.eng_speed_rpm))) {
         DOM.valEngSpeedRpm.textContent = Math.round(Number(data.eng_speed_rpm));
-      } else if (!data.engine_state || data.engine_state === 'STOPPED') {
+      } else if (String(data.engine_state || '').toUpperCase() === 'STOPPED') {
         DOM.valEngSpeedRpm.textContent = '0';
       } else {
         DOM.valEngSpeedRpm.textContent = '--';
@@ -622,26 +656,29 @@
     }
 
     // update 4 kartu telemetri utama (suhu, oli, level solar, beban)
+    const isTempDisc = isSensorDisconnected(data.ai2_st);
+    const isPressDisc = isSensorDisconnected(data.ai1_st);
+    const isFuelDisc = isSensorDisconnected(data.ai3_st);
     const isTempFault = isNamurFault(data.ai2_st);
     const isPressFault = isNamurFault(data.ai1_st);
     const isFuelFault = isNamurFault(data.ai3_st);
 
-    if (!isTempFault && data.engine_temp_c !== null && data.engine_temp_c !== undefined && !isNaN(Number(data.engine_temp_c))) {
+    if (!isTempDisc && !isTempFault && data.engine_temp_c !== null && data.engine_temp_c !== undefined && !isNaN(Number(data.engine_temp_c))) {
       state.lastValidAnalog.temp = Number(data.engine_temp_c);
     }
-    if (!isPressFault && data.oil_press_bar !== null && data.oil_press_bar !== undefined && !isNaN(Number(data.oil_press_bar))) {
+    if (!isPressDisc && !isPressFault && data.oil_press_bar !== null && data.oil_press_bar !== undefined && !isNaN(Number(data.oil_press_bar))) {
       state.lastValidAnalog.press = Number(data.oil_press_bar);
     }
-    if (!isFuelFault && data.fuel_level_mm !== null && data.fuel_level_mm !== undefined && !isNaN(Number(data.fuel_level_mm))) {
+    if (!isFuelDisc && !isFuelFault && data.fuel_level_mm !== null && data.fuel_level_mm !== undefined && !isNaN(Number(data.fuel_level_mm))) {
       state.lastValidAnalog.fuelMm = Number(data.fuel_level_mm);
     }
-    if (!isFuelFault && data.fuel_vol_l !== null && data.fuel_vol_l !== undefined && !isNaN(Number(data.fuel_vol_l))) {
+    if (!isFuelDisc && !isFuelFault && data.fuel_vol_l !== null && data.fuel_vol_l !== undefined && !isNaN(Number(data.fuel_vol_l))) {
       state.lastValidAnalog.fuelVol = Number(data.fuel_vol_l);
     }
 
-    const displayTemp = isTempFault ? (data.engine_temp_c ?? state.lastValidAnalog.temp) : data.engine_temp_c;
-    const displayPress = isPressFault ? (data.oil_press_bar ?? state.lastValidAnalog.press) : data.oil_press_bar;
-    const displayFuelMm = isFuelFault ? (data.fuel_level_mm ?? state.lastValidAnalog.fuelMm) : data.fuel_level_mm;
+    const displayTemp = isTempDisc ? null : (isTempFault ? (data.engine_temp_c ?? state.lastValidAnalog.temp) : data.engine_temp_c);
+    const displayPress = isPressDisc ? null : (isPressFault ? (data.oil_press_bar ?? state.lastValidAnalog.press) : data.oil_press_bar);
+    const displayFuelMm = isFuelDisc ? null : (isFuelFault ? (data.fuel_level_mm ?? state.lastValidAnalog.fuelMm) : data.fuel_level_mm);
 
     if (DOM.valEngineTemp) {
       DOM.valEngineTemp.textContent = formatNum(displayTemp, 1);
@@ -663,7 +700,7 @@
     if (DOM.barLoadPct) {
       DOM.barLoadPct.style.width = hasLoad ? Math.min(Math.max(Number(data.load_pct), 0), 100) + '%' : '0%';
     }
-    updateStatusPill(DOM.pillLoadStatus, hasLoad ? (data.load_status || 'NORMAL') : '--');
+    updateStatusPill(DOM.pillLoadStatus, data.load_status === 'DISCONNECTED' ? 'DISCONNECTED' : (hasLoad ? (data.load_status || 'NORMAL') : '--'));
 
     // 3. Konsistensi Tegangan 3-Fasa & Deviasi NEMA
     const hasV1 = (data.v_l1 !== null && data.v_l1 !== undefined && !isNaN(Number(data.v_l1)));
@@ -723,7 +760,7 @@
     }
 
     // Estimasi volume solar
-    const displayFuelVol = isFuelFault ? (data.fuel_vol_l ?? state.lastValidAnalog.fuelVol) : data.fuel_vol_l;
+    const displayFuelVol = isFuelDisc ? null : (isFuelFault ? (data.fuel_vol_l ?? state.lastValidAnalog.fuelVol) : data.fuel_vol_l);
     if (DOM.valFuelVolL) {
       const fvStr = formatNum(displayFuelVol, 1);
       DOM.valFuelVolL.textContent = (fvStr !== '--') ? '(' + fvStr + ' L)' : '';
@@ -735,16 +772,25 @@
     renderNamurSensorStatus(DOM.pillFuelStatus, data.fuel_status, data.ai3_st, displayFuelMm, DOM.cardFuel, DOM.noteFuelFault);
   }
 
+  function isSensorDisconnected(namurStatus) {
+    const ns = String(namurStatus || '').toUpperCase().trim();
+    return ns === 'DISCONNECTED' || ns === 'ADC_ERR';
+  }
+
   function isNamurFault(namurStatus) {
     const ns = String(namurStatus || '').toUpperCase().trim();
     return ns === 'FAULT_LOW' || ns === 'FAULT_HIGH';
   }
 
-  // Render status pill dengan override NAMUR NE43 jika sensor fault
+  // Render status pill dengan override NAMUR NE43 atau DISCONNECTED
   function renderNamurSensorStatus(pillEl, thresholdStatus, namurStatus, val, cardEl, noteEl) {
     if (!pillEl) return;
     const ns = String(namurStatus || '').toUpperCase().trim();
-    if (ns === 'FAULT_LOW' || ns === 'FAULT_HIGH') {
+    if (isSensorDisconnected(ns)) {
+      if (cardEl) cardEl.classList.remove('is-sensor-fault');
+      if (noteEl) noteEl.classList.add('hidden');
+      updateStatusPill(pillEl, 'DISCONNECTED');
+    } else if (ns === 'FAULT_LOW' || ns === 'FAULT_HIGH') {
       pillEl.textContent = ns.replace('_', ' ');
       pillEl.className = 'status-pill-small tier-sensor-fault';
       if (cardEl) cardEl.classList.add('is-sensor-fault');
@@ -770,7 +816,11 @@
 
     let descText = stateNote;
 
-    if (stateStr === 'RUNNING') {
+    if (stateStr === 'DISCONNECTED') {
+      DOM.engineStateCard.classList.add('state-disconnected');
+      DOM.valEngineState.textContent = 'DISCONNECTED';
+      if (!descText) descText = 'Perangkat ESP32 Terputus dari Mastify Cloud';
+    } else if (stateStr === 'RUNNING') {
       DOM.engineStateCard.classList.add('state-running');
       DOM.valEngineState.textContent = 'RUNNING';
       if (!descText) descText = 'Mesin Beroperasi Nominal — Menyuplai Beban';
@@ -807,7 +857,7 @@
     element.textContent = txt;
 
     element.className = 'status-pill-small';
-    if (txt === '--' || txt === 'NO DATA' || txt === 'UNKNOWN') {
+    if (txt === '--' || txt === 'NO DATA' || txt === 'UNKNOWN' || txt === 'DISCONNECTED') {
       element.classList.add('tier-nodata');
     } else if (txt === 'NORMAL') {
       element.classList.add('tier-normal');
@@ -1750,6 +1800,39 @@
 
       // 2. Sinkronkan status badge Panel 01 murni berdasarkan alarm aktif Mastify
       syncSensorStatusFromAlarms(data, liveAlarms !== null ? liveAlarms : state.currentAlarms);
+
+      // 2b. Jika perangkat inactive atau data usang (>60s), tampilkan DISCONNECTED menyeluruh pada Panel 01
+      if (!isDeviceActive || isStale) {
+        const discNote = !isDeviceActive
+          ? 'Perangkat ESP32 Inactive di Mastify Cloud'
+          : `Tidak Ada Data Baru dari ESP32 (> ${staleStr})`;
+        data.engine_state = 'DISCONNECTED';
+        data.engine_state_note = discNote;
+        data.eng_speed_rpm = null;
+        data.battery_v = null;
+        data.batt_volt_v = null;
+        data.freq_hz = null;
+        data.engine_temp_c = null;
+        data.coolant_temp_c = null;
+        data.oil_press_bar = null;
+        data.fuel_level_mm = null;
+        data.fuel_vol_l = null;
+        data.load_pct = null;
+        data.load_status = 'DISCONNECTED';
+        data.temp_status = 'DISCONNECTED';
+        data.press_status = 'DISCONNECTED';
+        data.fuel_status = 'DISCONNECTED';
+        data.ai1_st = 'DISCONNECTED';
+        data.ai2_st = 'DISCONNECTED';
+        data.ai3_st = 'DISCONNECTED';
+        data.ewig_modbus_ok = false;
+        data.v_l1 = data.v_l2 = data.v_l3 = null;
+        data.v_unbal_pct = null;
+        data.voltage_balance = null;
+        data.i_l1 = data.i_l2 = data.i_l3 = null;
+        data.i_unbal_pct = null;
+        data.p_kw = data.s_kva = data.pf = null;
+      }
 
       // 3. Render Panel Telemetri, Timeseries, & Maintenance
       renderRealtimePanel(data);
